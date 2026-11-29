@@ -538,7 +538,8 @@ void HUDHacking::UpdateSpectatorTargetID()
     if (!panel)
         return;
 
-    auto targetEntityIndex = *reinterpret_cast<int*>(reinterpret_cast<uintptr_t>(panel) + 0x2D8);
+    // The target ID's entity index. Moved from 0x2D8 when the November 23rd 2026 update grew vgui::Panel by 0x20 bytes.
+    auto targetEntityIndex = *reinterpret_cast<int*>(reinterpret_cast<uintptr_t>(panel) + 0x2F8);
     auto player = Player::GetPlayer(targetEntityIndex, __FUNCTION__);
     if (!player)
         return;
