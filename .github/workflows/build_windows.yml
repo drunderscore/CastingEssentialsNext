@@ -39,7 +39,8 @@ jobs:
         mkdir ${{ steps.strings.outputs.build-output-dir }}
         cd ${{ steps.strings.outputs.build-output-dir }}
         cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -S ${{ github.workspace }} -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER=cl
-        ninja
+        # Keep going after a failure, so one run reports every file that doesn't compile
+        ninja -k 0
 
     - name: Upload Artifacts
       uses: actions/upload-artifact@v4
