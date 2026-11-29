@@ -2,7 +2,7 @@ name: Build for Windows
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "master", "fix/**" ]
   pull_request:
     branches: [ "master" ]
   workflow_dispatch:
