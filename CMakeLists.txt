@@ -98,6 +98,8 @@ target_compile_options(vgui_controls_sdk PRIVATE
     # sdk2013's headers use the fixed-width integer types without including them, and newer toolsets no longer
     # include them for us
     /FI stdint.h
+    # ...and our PADDING macro (in tier1/convar.h)
+    /FI ${CMAKE_SOURCE_DIR}/CastingEssentials/Misc/Padding.h
 )
 
 target_compile_definitions(vgui_controls_sdk PRIVATE
