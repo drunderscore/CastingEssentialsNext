@@ -95,6 +95,9 @@ target_include_directories(vgui_controls_sdk PRIVATE
 
 target_compile_options(vgui_controls_sdk PRIVATE
     /vmv
+    # sdk2013's headers use the fixed-width integer types without including them, and newer toolsets no longer
+    # include them for us
+    /FI stdint.h
 )
 
 target_compile_definitions(vgui_controls_sdk PRIVATE
