@@ -4,5 +4,5 @@
 	branch = master
 [submodule "sdk2013"]
 	path = sdk2013
-	url = https://github.com/BlackOutJon/source-sdk-2013
-	branch = fix/nov-2026-panel-layout
+	url = https://github.com/drunderscore/source-sdk-2013
+	branch = next
