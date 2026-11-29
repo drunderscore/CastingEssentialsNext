@@ -72,6 +72,43 @@ add_library(CastingEssentials SHARED
     CastingEssentials/PluginBase/TFTeamResource.cpp
 )
 
+# vgui_controls is built from sdk2013 rather than linked prebuilt, so its classes always have the layout sdk2013's
+# headers declare. We read and call into the game's own panels, so when a game update changes their layout, fixing
+# sdk2013's headers is all that's needed. The flags mirror those the prebuilt vgui_controls.lib was built with.
+file(GLOB VGUI_CONTROLS_SOURCES ${CMAKE_SOURCE_DIR}/${HL2SDK_PATH}/vgui2/vgui_controls/*.cpp)
+add_library(vgui_controls_sdk STATIC
+    ${VGUI_CONTROLS_SOURCES}
+    ${HL2SDK_PATH}/public/filesystem_helpers.cpp
+)
+
+set_target_properties(vgui_controls_sdk PROPERTIES
+    CXX_STANDARD 17
+    MSVC_RUNTIME_LIBRARY MultiThreaded
+)
+
+target_include_directories(vgui_controls_sdk PRIVATE
+    ${HL2SDK_PATH}/vgui2/vgui_controls
+    ${HL2SDK_PATH}/public
+    ${HL2SDK_PATH}/public/tier0
+    ${HL2SDK_PATH}/public/tier1
+)
+
+target_compile_options(vgui_controls_sdk PRIVATE
+    /vmv
+)
+
+target_compile_definitions(vgui_controls_sdk PRIVATE
+    _CRT_DECLARE_NONSTDC_NAMES=1
+    _CRT_NONSTDC_NO_DEPRECATE=1
+    X64BITS
+    PLATFORM_64BITS
+    RAD_TELEMETRY_DISABLED
+    _WINDOWS
+    WIN32
+    WIN64
+    COMPILER_MSVC64
+)
+
 target_include_directories(CastingEssentials PRIVATE
     CastingEssentials
     ${HL2SDK_PATH}/common
@@ -123,6 +160,6 @@ target_link_libraries(CastingEssentials PRIVATE
     steam_api64
     vstdlib
     mathlib
-    vgui_controls
+    vgui_controls_sdk
     capstone
 )
