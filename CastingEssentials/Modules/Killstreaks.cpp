@@ -37,6 +37,44 @@ EntityOffset<bool> Killstreaks::s_MedigunHealing;
 EntityOffset<EHANDLE> Killstreaks::s_MedigunHealingTarget;
 EntityTypeChecker Killstreaks::s_MedigunType;
 
+// ParticleProp() and GetParticleEffectFromIdx() are inlines that index the game's CParticleProperty::m_ParticleEffects
+// with our SDK's ParticleEffectList_t, so its layout must match the game's, or we read the wrong memory as particle
+// effects and crash. A TF2 update between December 9th and 16th 2026 added bUseItemHeadOrigin, growing it from 0x28 to
+// 0x30 bytes.
+static_assert(sizeof(ParticleEffectList_t) == 0x30, "sdk2013's ParticleEffectList_t is out of date");
+
+// The loop in CParticleProperty::OwnerSetDormantTo that its signature matches walks the same list. Check our layout
+// against the offset of the effect pointer it reads (mov rcx, [rbx+rcx+20h]) and the size it steps by
+// (lea rbx, [rbx+30h]), so a future change turns the feature off instead of crashing the game.
+static bool ParticleEffectListMatchesGame()
+{
+    static const bool s_Matches = []() {
+        const auto loop = (const uint8_t*)reinterpret_cast<uintptr_t>(
+            HookManager::GetRawFunc<HookFunc::CParticleProperty_OwnerSetDormantTo>());
+        if (!loop)
+            return false; // Already reported as not found
+
+        constexpr size_t EFFECT_OFFSET = offsetof(ParticleEffectList_t, pParticleEffect);
+        constexpr size_t ENTRY_SIZE = sizeof(ParticleEffectList_t);
+        const uint8_t gameEffectOffset = loop[12];
+        const uint8_t gameEntrySize = loop[21];
+
+        const bool matches = gameEffectOffset == EFFECT_OFFSET && gameEntrySize == ENTRY_SIZE;
+        RecordSignatureStatus("ParticleEffectList_t layout", "client", matches ? 1.0f : 0.0f);
+        if (!matches)
+        {
+            PluginWarning("The game's ParticleEffectList_t (effect at 0x%X, 0x%X bytes) no longer matches "
+                          "CastingEssentials' (effect at 0x%zX, 0x%zX bytes), likely due to a game update. "
+                          "ce_killstreaks_hide_firstperson_effects will not work.\n",
+                          gameEffectOffset, gameEntrySize, EFFECT_OFFSET, ENTRY_SIZE);
+        }
+
+        return matches;
+    }();
+
+    return s_Matches;
+}
+
 Killstreaks::Killstreaks()
     : ce_killstreaks_enabled("ce_killstreaks_enabled", "0", FCVAR_NONE,
                              "Show killstreak counts on the hud for all weapons, not just killstreak weapons."),
@@ -103,6 +141,10 @@ bool Killstreaks::CheckDependencies()
         s_MedigunType = Entities::GetTypeChecker(medigunClass);
     }
 
+    // Only ce_killstreaks_hide_firstperson_effects needs this, so don't fail the module. Checking now lists the result
+    // in ce_signatures_status.
+    ParticleEffectListMatchesGame();
+
     return ready;
 }
 
@@ -114,7 +156,18 @@ void Killstreaks::OnTick(bool inGame)
         UpdateKillstreaks(inGame);
 
     if (inGame && ce_killstreaks_hide_firstperson_effects.GetBool())
-        HideFirstPersonEffects();
+    {
+        if (ParticleEffectListMatchesGame() && HookManager::GetRawFunc<HookFunc::CNewParticleEffect_SetDormant>())
+        {
+            HideFirstPersonEffects();
+        }
+        else
+        {
+            PluginWarning("ce_killstreaks_hide_firstperson_effects doesn't work with this version of the game, so it "
+                          "has been turned off. See ce_signatures_status.\n");
+            ce_killstreaks_hide_firstperson_effects.SetValue(0);
+        }
+    }
 }
 
 void Killstreaks::HideFirstPersonEffects() const

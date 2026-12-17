@@ -413,8 +413,9 @@ void HookManager::InitRawFunctionsList()
         "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx????xxxxxxx", 0, "engine");
     FindFunc<HookFunc::Global_UTILComputeEntityFade>(
         "\x4C\x8B\xDC\x49\x89\x73\x18\x55\x49\x8D\x6B\xA1\x48\x81\xEC\xB0\x00\x00\x00", "xxxxxxxxxxxxxxxxxxx");
-    FindFunc<HookFunc::Global_UTIL_TraceLine>("\x4C\x8B\xDC\x49\x89\x5B\x08\x57\x48\x81\xEC\xB0\x00\x00\x00\xF3\x0F\x10"
-                                              "\x42\x08\x49\x8B\xC1\xF3\x0F\x10\x19\x41\x8B\xF8\xF3\x0F\x10\x0A",
+    // The December 8th 2026 update saves rbx through rsp instead of copying rsp to r11 first.
+    FindFunc<HookFunc::Global_UTIL_TraceLine>("\x48\x89\x5C\x24\x08\x57\x48\x81\xEC\xB0\x00\x00\x00\xF3\x0F\x10\x42\x08"
+                                              "\x49\x8B\xC1\xF3\x0F\x10\x19\x41\x8B\xF8\xF3\x0F\x10\x0A\xF3\x0F",
                                               "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
 
     FindFunc<HookFunc::C_BaseAnimating_GetBoneCache>("\x48\x89\x5C\x24\x08\x48\x89\x74\x24\x10\x57\x48\x83\xEC\x50\x48"
@@ -517,9 +518,12 @@ void HookManager::InitRawFunctionsList()
         "\x48\x89\x9F\x00\x00\x00\x00\x48\x8B\x5C\x24\x30\x33\xD2",
         "xxxxxxx????xxxxxxxxxx??xxx????xxxxxxx?xxxxxx????xxxx????xxxxxxxxxxxxxx????x??????xxx??xxxxxxxxx");
 
+    // The loop over m_ParticleEffects. The size of ParticleEffectList_t (lea rbx, [rbx+size]) is a wildcard, so a
+    // change to it can be reported by Killstreaks instead of the whole signature breaking. A TF2 update between
+    // December 9th and 16th 2026 grew it from 0x28 to 0x30 bytes.
     FindFunc<HookFunc::CParticleProperty_OwnerSetDormantTo>(
-        "\x48\x8B\x4E\x10\x40\x0F\xB6\xD5\x48\x8B\x4C\x0B\x20\xE8\x00\x00\x00\x00\x48\x8D\x5B\x28\x48\x83\xEF\x01",
-        "xxxxxxxxxxxxxx????xxxxxxxx");
+        "\x48\x8B\x4E\x10\x40\x0F\xB6\xD5\x48\x8B\x4C\x0B\x20\xE8\x00\x00\x00\x00\x48\x8D\x5B\x00\x48\x83\xEF\x01",
+        "xxxxxxxxxxxxxx????xxx?xxxx");
 
     FindFunc<HookFunc::C_BaseAnimating_GetSequenceActivity>(
         "\x48\x89\x5C\x24\x08\x57\x48\x83\xEC\x20\x8B\xDA\x48\x8B\xF9\x83\xFA\xFF\x74", "xxxxxxxxxxxxxxxxxxx");
