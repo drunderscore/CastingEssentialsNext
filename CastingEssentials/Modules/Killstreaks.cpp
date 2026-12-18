@@ -54,7 +54,8 @@ static bool ParticleEffectListMatchesGame()
         if (!loop)
             return false; // Already reported as not found
 
-        constexpr size_t EFFECT_OFFSET = offsetof(ParticleEffectList_t, pParticleEffect);
+        // Not constexpr: the SDK's offsetof isn't a constant expression
+        const size_t EFFECT_OFFSET = offsetof(ParticleEffectList_t, pParticleEffect);
         constexpr size_t ENTRY_SIZE = sizeof(ParticleEffectList_t);
         const uint8_t gameEffectOffset = loop[12];
         const uint8_t gameEntrySize = loop[21];
