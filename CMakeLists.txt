@@ -67,6 +67,8 @@ add_library(CastingEssentials SHARED
     CastingEssentials/PluginBase/PlayerStateBase.cpp
     CastingEssentials/PluginBase/Modules.cpp
     CastingEssentials/PluginBase/Player.cpp
+    CastingEssentials/PluginBase/SignatureTable.cpp
+    CastingEssentials/PluginBase/Signatures.cpp
     CastingEssentials/Controls/StubPanel.cpp
     CastingEssentials/PluginBase/TFPlayerResource.cpp
     CastingEssentials/PluginBase/TFTeamResource.cpp

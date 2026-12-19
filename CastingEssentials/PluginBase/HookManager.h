@@ -116,7 +116,8 @@ private:
     static void* s_RawFunctions[(int)HookFunc::Count];
     static void InitRawFunctionsList();
     template<HookFunc fn>
-    static void FindFunc(const char* signature, const char* mask, int offset = 0, const char* module = "client");
+    static void FindFunc();
+    static void FindFunc_C_BaseAnimating_LookupBone();
     static void FindFunc_CNewParticleEffect_SetDormant();
 
     void IngameStateChanged(bool inGame);
@@ -132,7 +133,8 @@ extern std::byte* SignatureScanMultiple(const char* moduleName, const char* sign
                                         const std::function<bool(std::byte* found)>& testFunc, int offset = 0);
 extern HookManager* GetHooks();
 
-// Lists the outcome of a game lookup in ce_signatures_status (score: 1 exact, 0 not found, else approximate).
+// Lists the outcome of a game lookup in ce_signatures_status (score: 1 exact, 0 not found, else approximate). An empty
+// module name means the signature file has no entry for it.
 extern void RecordSignatureStatus(const char* name, const char* moduleName, float score);
 
 // Strings in a game binary rarely change between updates, unlike the surrounding code, which makes the code that

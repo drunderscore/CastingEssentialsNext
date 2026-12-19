@@ -2,6 +2,7 @@
 #include "Exceptions.h"
 #include "Misc/HLTVCameraHack.h"
 #include "PluginBase/HookManager.h"
+#include "PluginBase/Signatures.h"
 
 #include <cdll_int.h>
 #include <client/cliententitylist.h>
@@ -162,15 +163,9 @@ IClientMode* Interfaces::GetClientMode()
 {
     if (!s_ClientMode)
     {
-        constexpr const char* SIG = "\x40\x53\x48\x83\xEC\x30\x8B\x00\x00\x00\x00\x00\xA8\x01\x0F\x00\x00\x00\x00\x00"
-                                    "\x83\xC8\x01\x48\x00\x00\x00\x00\x00\x00\x48\x8B\xCB\x89\x00\x00\x00\x00\x00\xE8"
-                                    "\x00\x00\x00\x00\x33\xC9\x48\x00\x00\x00\x00\x00\x00\x0F\x57\xC0";
-        constexpr const char* MASK = "xxxxxxx?????xxx?????xxxx??????xxxx?????x????xxx??????xxx";
-        constexpr auto OFFSET = 0;
-
         typedef IClientMode* (*GetClientModeFn)();
 
-        auto fn = (GetClientModeFn)SignatureScan("client", SIG, MASK, OFFSET, "GetClientModeNormal");
+        auto fn = (GetClientModeFn)FindSignature("GetClientModeNormal");
 
         if (!fn)
             throw bad_pointer("IClientMode");
@@ -189,13 +184,7 @@ HLTVCameraOverride* Interfaces::GetHLTVCamera()
 {
     if (!s_HLTVCamera)
     {
-        constexpr const char* SIG =
-            "\x83\x3B\x02\x74\x00\x48\x00\x00\x00\x00\x00\x00\x48\x83\xC4\x20\x5B\x48\x00\x00\x00\x00\x00\x00\x48\x00"
-            "\x00\x00\x00\x00\x00\x48\x8B\x01\xFF\x90\xB0\x02\x00\x00\x84\xC0\x74\x00\xE8\x00\x00\x00\x00\x48\x8B\xC8";
-        constexpr const char* MASK = "xxxx?x??????xxxxxx??????x??????xxxxxxxxxxxx?x????xxx";
-        constexpr uintptr_t OFFSET = 44;
-
-        auto address_of_call = (uint8_t*)SignatureScan("client", SIG, MASK, OFFSET, "HLTVCamera()");
+        auto address_of_call = (uint8_t*)FindSignature("HLTVCamera");
         if (!address_of_call || address_of_call[0] != 0xE8) // call rel32
             throw bad_pointer("HLTVCamera()");
 
@@ -251,13 +240,8 @@ C_GameRules* Interfaces::GetGameRules()
     static C_GameRules* s_GameRules = nullptr;
     if (!s_GameRules)
     {
-        constexpr const char* SIG =
-            "\x48\x89\x9C\x24\x88\x00\x00\x00\x48\x8B\x1D\x00\x00\x00\x00\x48\x89\x7C\x24\x78\x4C\x89\x7C\x24\x60";
-        constexpr const char* MASK = "xxxxxxxxxxx????xxxxxxxxxx";
-        constexpr uintptr_t OFFSET = 8;
-
         // mov rbx, [rip+disp32] (g_pGameRules)
-        const auto gr = (uint8_t*)SignatureScan("client", SIG, MASK, OFFSET, "g_pGameRules");
+        const auto gr = (uint8_t*)FindSignature("g_pGameRules");
         if (!gr || gr[0] != 0x48 || gr[1] != 0x8B || !IsRipRelativeModRM(gr[2]))
             throw bad_pointer("C_GameRules");
 
