@@ -42,6 +42,13 @@ jobs:
         # Keep going after a failure, so one run reports every file that doesn't compile
         ninja -k 0
 
+    # The DLL finds nothing in the game without its signature file. Staged under the build output, so the artifact
+    # keeps the DLL at its root and holds the file at the place it has in the plugin folder.
+    - name: Stage signature file
+      run: |
+        New-Item -ItemType Directory -Force -Path "${{ steps.strings.outputs.build-output-dir }}/addons" | Out-Null
+        Copy-Item "${{ github.workspace }}/plugin_folder/addons/castingessentials.signatures.txt" "${{ steps.strings.outputs.build-output-dir }}/addons/"
+
     - name: Upload Artifacts
       uses: actions/upload-artifact@v4
       with:
@@ -49,6 +56,7 @@ jobs:
         path: |
           ${{ steps.strings.outputs.build-output-dir }}/CastingEssentials.dll
           ${{ steps.strings.outputs.build-output-dir }}/CastingEssentials.pdb
+          ${{ steps.strings.outputs.build-output-dir }}/addons/castingessentials.signatures.txt
 
     # This is used by Flask for automatic error reporting.
     - name: Setup Sentry CLI

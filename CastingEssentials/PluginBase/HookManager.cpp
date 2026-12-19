@@ -3,6 +3,7 @@
 #include "Misc/HLTVCameraHack.h"
 #include "PluginBase/Exceptions.h"
 #include "PluginBase/Interfaces.h"
+#include "PluginBase/Signatures.h"
 
 #include <PolyHook.hpp>
 
@@ -258,7 +259,10 @@ static ConCommand ce_signatures_status(
                 missing++;
             }
 
-            Msg("%s (%s.dll)\n", status.m_Name.c_str(), status.m_Module.c_str());
+            if (status.m_Module.empty())
+                Msg("%s (no entry in the signature file)\n", status.m_Name.c_str());
+            else
+                Msg("%s (%s.dll)\n", status.m_Name.c_str(), status.m_Module.c_str());
         }
 
         PluginMsg("%zu game functions/variables looked up: %zu approximate (still work, but their signatures should be "
@@ -372,6 +376,14 @@ std::byte* FindRipRelativeReference(const char* moduleName, const void* target)
     return nullptr;
 }
 
+// The name the signature file knows a function by, e.g. "C_HLTVCamera_SetMode" for HookFunc::C_HLTVCamera_SetMode.
+template<HookFunc fn>
+static const char* HookFuncName()
+{
+    static const std::string name(EnumValueName<fn>());
+    return name.c_str();
+}
+
 void HookManager::FindFunc_CNewParticleEffect_SetDormant()
 {
     // Too short to signature scan for -- find a usage and calculate its address from there.
@@ -394,146 +406,83 @@ void HookManager::FindFunc_CNewParticleEffect_SetDormant()
     s_RawFunctions[(int)HookFunc::CNewParticleEffect_SetDormant] = ResolveRipRelative((std::byte*)setDormantCall + 1);
 }
 
+void HookManager::FindFunc_C_BaseAnimating_LookupBone()
+{
+    // Its twin has the same bytes, so the signature file names a call to it in one of its callers instead.
+    const char* const name = HookFuncName<HookFunc::C_BaseAnimating_LookupBone>();
+    const auto lookupBoneCall = (const uint8_t*)FindSignature(name);
+    if (!lookupBoneCall)
+        return;
+
+    if (*lookupBoneCall != 0xE8) // call rel32
+    {
+        RecordSignatureStatus(name, "client", 0);
+        PluginWarning("Unable to find %s in client.dll: the place the signature file names is no call. Features "
+                      "relying on it will not work.\n",
+                      name);
+        return;
+    }
+
+    s_RawFunctions[(int)HookFunc::C_BaseAnimating_LookupBone] = ResolveRipRelative(lookupBoneCall + 1);
+}
+
 void HookManager::InitRawFunctionsList()
 {
-    FindFunc<HookFunc::Global_CreateTFGlowObject>(
-        "\x48\x89\x5C\x24\x10\x48\x89\x74\x24\x18\x57\x48\x83\xEC\x20\x8B\xF1\x8B\xFA\xB9\xD8\x07\x00\x00\xE8\x00\x00"
-        "\x00\x00\x48\x8B\xD8\x48\x85\xC0\x0F\x00\x00\x00\x00\x00\x48\x8B\xC8\x48\x89\x6C\x24\x30\xE8\x00\x00\x00\x00"
-        "\x48\x00\x00\x00\x00\x00\x00\x33\xED\x48\x89\x03\x44\x8B\xC7\x48\x00\x00\x00\x00\x00\x00\x48\x89\xAB\xC8\x07"
-        "\x00\x00\x48\x89\x43\x08\x8B\xD6",
-        "xxxxxxxxxxxxxxxxxxxxxxxxx????xxxxxxx?????xxxxxxxxx????x??????xxxxxxxxx??????xxxxxxxxxxxxx");
-    FindFunc<HookFunc::Global_GetLocalPlayerIndex>(
-        "\x48\x83\xEC\x28\xE8\x00\x00\x00\x00\x48\x85\xC0\x74\x00\x48\x8D\x48\x10\x48\x8B\x40\x10\x48\x83\xC4\x28\x48"
-        "\xFF\x60\x48\x48\x83\xC4\x28\xC3",
-        "xxxxx????xxxx?xxxxxxxxxxxxxxxxxxxxx");
-    // The November 23rd 2026 update rewrote this to validate and copy the player_info_t it's given.
-    FindFunc<HookFunc::Global_UserInfoChangedCallback>(
-        "\x4C\x8B\xDC\x49\x89\x73\x10\x57\x48\x81\xEC\xB0\x00\x00\x00\x48\x8B\xBC\x24\xE0\x00\x00\x00\x41\x8B\xF0\x4C"
-        "\x8B\xCA\x48\x85\xFF\x0F\x84\x00\x00\x00\x00\x48\x8B\x02\x4D\x8D\x43\x28",
-        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx????xxxxxxx", 0, "engine");
-    FindFunc<HookFunc::Global_UTILComputeEntityFade>(
-        "\x4C\x8B\xDC\x49\x89\x73\x18\x55\x49\x8D\x6B\xA1\x48\x81\xEC\xB0\x00\x00\x00", "xxxxxxxxxxxxxxxxxxx");
-    FindFunc<HookFunc::Global_UTIL_TraceLine>("\x4C\x8B\xDC\x49\x89\x5B\x08\x57\x48\x81\xEC\xB0\x00\x00\x00\xF3\x0F\x10"
-                                              "\x42\x08\x49\x8B\xC1\xF3\x0F\x10\x19\x41\x8B\xF8\xF3\x0F\x10\x0A",
-                                              "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
+    FindFunc<HookFunc::Global_CreateTFGlowObject>();
+    FindFunc<HookFunc::Global_GetLocalPlayerIndex>();
+    FindFunc<HookFunc::Global_UserInfoChangedCallback>();
+    FindFunc<HookFunc::Global_UTILComputeEntityFade>();
+    FindFunc<HookFunc::Global_UTIL_TraceLine>();
 
-    FindFunc<HookFunc::C_BaseAnimating_GetBoneCache>("\x48\x89\x5C\x24\x08\x48\x89\x74\x24\x10\x57\x48\x83\xEC\x50\x48"
-                                                     "\x8B\xF9\x48\x8B\xF2\x48\x8B\x89\xA0\x0B\x00\x00",
-                                                     "xxxxxxxxxxxxxxxxxxxxxxxxxxxx");
-    FindFunc<HookFunc::C_BaseAnimating_GetBonePosition>(
-        "\x48\x89\x5C\x24\x08\x48\x89\x6C\x24\x10\x48\x89\x74\x24\x18\x57\x48\x83\xEC\x50\x8B\xDA\x49\x8B\xF1\x33\xD2"
-        "\x49\x8B\xE8\x48\x8B\xF9",
-        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
-    FindFunc<HookFunc::C_BaseAnimating_LockStudioHdr>(
-        "\x48\x8B\xC4\x56\x48\x83\xEC\x70\x48\x89\x58\x08\x48\x8D\x91\x00\x0C\x00\x00\x48\x8B\xD9",
-        "xxxxxxxxxxxxxxxxxxxxxx");
-    FindFunc<HookFunc::C_BaseAnimating_LookupBone>("\x40\x53\x48\x83\xEC\x20\x48\x8B\xDA\xE8\x00\x00\x00\x00\x48\x8B"
-                                                   "\xC8\x48\x8B\xD3\x48\x83\xC4\x20\x5B\xE9\x00\x00\x00\x00",
-                                                   "xxxxxxxxxx????xxxxxxxxxxxx????");
+    FindFunc<HookFunc::C_BaseAnimating_GetBoneCache>();
+    FindFunc<HookFunc::C_BaseAnimating_GetBonePosition>();
+    FindFunc<HookFunc::C_BaseAnimating_LockStudioHdr>();
+    FindFunc_C_BaseAnimating_LookupBone();
 
-    FindFunc<HookFunc::C_BaseEntity_Init>("\x48\x89\x5C\x24\x08\x48\x89\x74\x24\x18\x57\x48\x83\xEC\x30\x48\x8B\x01\x41"
-                                          "\x8B\xF0\x8B\xFA\x89\x91\x88\x00\x00\x00",
-                                          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
+    FindFunc<HookFunc::C_BaseEntity_Init>();
 
-    FindFunc<HookFunc::C_BasePlayer_ShouldDrawThisPlayer>(
-        "\x48\x83\xEC\x28\xE8\x00\x00\x00\x00\x84\xC0\x74\x00\x48\x00\x00\x00\x00\x00\x00\x48\x85\xC9\x74\x00\x48\x8B"
-        "\x01\xFF\x50\x30",
-        "xxxxx????xxx?x??????xxxx?xxxxxx");
+    FindFunc<HookFunc::C_BasePlayer_ShouldDrawThisPlayer>();
 
-    FindFunc<HookFunc::C_HLTVCamera_SetMode>(
-        "\x48\x89\x74\x24\x10\x57\x48\x83\xEC\x20\x8B\x71\x10\x48\x8B\xF9\x3B\xF2\x74\x00\x89\x51\x10\x45\x33\xC0\x48"
-        "\x00\x00\x00\x00\x00\x00\x48\x00\x00\x00\x00\x00\x00\x48\x00\x00\x00\x00\x48\x8B\x01\xFF\x50\x00\x48\x8B\xD8"
-        "\x48\x85\xC0\x74\x00",
-        "xxxxxxxxxxxxxxxxxxx?xxxxxxx??????x??????x????xxxxx?xxxxxxx?");
-    FindFunc<HookFunc::C_HLTVCamera_SetPrimaryTarget>(
-        "\x48\x89\x5C\x24\x20\x55\x48\x83\xEC\x40\x8B\x69\x30\x48\x8B\xD9\x3B\xEA\x0F\x84\x00\x00\x00\x00\x89\x51\x30"
-        "\x8B\x49\x14\x48\x89\x74\x24\x50\x48\x89\x7C\x24\x60\x85\xC9\x7E\x00\xE8\x00\x00\x00\x00\x48\x85\xC0\x74\x00",
-        "xxxxxxxxxxxxxxxxxxxx????xxxxxxxxxxxxxxxxxxx?x????xxxx?");
+    FindFunc<HookFunc::C_HLTVCamera_SetMode>();
+    FindFunc<HookFunc::C_HLTVCamera_SetPrimaryTarget>();
 
-    FindFunc<HookFunc::C_TFPlayer_GetEntityForLoadoutSlot>(
-        "\x48\x89\x5C\x24\x08\x48\x89\x6C\x24\x10\x48\x89\x74\x24\x18\x57\x41\x54\x41\x55\x41\x56\x41\x57\x48\x83\xEC"
-        "\x30\x8D\x42\xF9\x33\xF6\x44\x8B\xE2\x4C\x8B\xE9\x41\xBE\xFF\x1F\x00\x00",
-        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
+    FindFunc<HookFunc::C_TFPlayer_GetEntityForLoadoutSlot>();
 
-    FindFunc<HookFunc::C_TFWeaponBase_PostDataUpdate>(
-        "\x48\x89\x5C\x24\x08\x48\x89\x6C\x24\x10\x48\x89\x74\x24\x18\x57\x48\x83\xEC\x20\x48\x8B\xF1\x8B\xEA\x48\x83"
-        "\xC1\xF0\xE8\x00\x00\x00\x00\x48\x8B\xF8\x48\x85\xC0",
-        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx????xxxxxx");
+    FindFunc<HookFunc::C_TFWeaponBase_PostDataUpdate>();
 
-    FindFunc<HookFunc::CBaseClientRenderTargets_InitClientRenderTargets>(
-        "\x48\x89\x5C\x24\x08\x48\x89\x6C\x24\x10\x48\x89\x74\x24\x18\x48\x89\x7C\x24\x20\x41\x56\x48\x83\xEC\x50\x48"
-        "\x8B\x1A\x48\x8B\xE9\x48\x8B\xCA\x41\x8B\xF9\x48\x8B\xF2",
-        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
-    FindFunc<HookFunc::CDamageAccountPanel_FireGameEvent>("\x48\x89\x5C\x24\x10\x48\x89\x6C\x24\x18\x56\x57\x41\x54\x41"
-                                                          "\x56\x41\x57\x48\x81\xEC\xC0\x00\x00\x00\x48\x8B\x02",
-                                                          "xxxxxxxxxxxxxxxxxxxxxxxxxxxx");
-    FindFunc<HookFunc::CDamageAccountPanel_ShouldDraw>(
-        "\x40\x53\x48\x83\xEC\x20\x48\x8B\xD9\xE8\x00\x00\x00\x00\x48\x85\xC0\x74\x00\x48\x8B\x10\x48\x8B\xC8\xFF\x92"
-        "\x00\x00\x00\x00\x84\xC0\x75\x00\xC7\x83",
-        "xxxxxxxxxx????xxxx?xxxxxxxx????xxx?xx");
+    FindFunc<HookFunc::CBaseClientRenderTargets_InitClientRenderTargets>();
+    FindFunc<HookFunc::CDamageAccountPanel_FireGameEvent>();
+    FindFunc<HookFunc::CDamageAccountPanel_ShouldDraw>();
 
-    FindFunc<HookFunc::CGlowObjectManager_ApplyEntityGlowEffects>(
-        "\x48\x8B\xC4\x48\x89\x58\x18\x48\x89\x50\x10\x55\x56\x57\x41\x54\x41\x55\x41\x56\x41\x57\x48\x81\xEC\xB0\x00"
-        "\x00\x00\x0F\x29\x70\xB8",
-        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
+    FindFunc<HookFunc::CGlowObjectManager_ApplyEntityGlowEffects>();
 
-    FindFunc<HookFunc::CHudBaseDeathNotice_GetIcon>(
-        "\x40\x53\x48\x81\xEC\x20\x01\x00\x00\x48\x8B\xDA\x45\x85\xC0\x74\x00\x41\xB8\x02\x00\x00\x00",
-        "xxxxxxxxxxxxxxxx?xxxxxx");
+    FindFunc<HookFunc::CHudBaseDeathNotice_GetIcon>();
 
-    FindFunc<HookFunc::CStudioHdr_GetNumSeq>(
-        "\x48\x8B\x41\x08\x48\x85\xC0\x75\x00\x48\x8B\x01\x8B\x80\xBC\x00\x00\x00\xC3", "xxxxxxxx?xxxxxxxxxx");
-    FindFunc<HookFunc::CStudioHdr_pSeqdesc>(
-        "\x48\x89\x74\x24\x10\x57\x48\x83\xEC\x20\x33\xF6\x48\x8D\x79\x08\x44\x8B\xCA\x85\xD2\x78\x00\x4C\x8B\x07",
-        "xxxxxxxxxxxxxxxxxxxxxx?xxx");
+    FindFunc<HookFunc::CStudioHdr_GetNumSeq>();
+    FindFunc<HookFunc::CStudioHdr_pSeqdesc>();
 
-    FindFunc<HookFunc::CViewRender_PerformScreenSpaceEffects>(
-        "\x4C\x8B\xDC\x49\x89\x5B\x08\x49\x89\x6B\x10\x49\x89\x73\x18\x49\x89\x7B\x20\x41\x56\x48\x83\xEC\x60\x48\x00"
-        "\x00\x00\x00\x00\x00\x33\xFF\x49\x89\x7B\xE8\x41\x8B\xF1\x41\x8B\xE8\x44\x8B\xF2",
-        "xxxxxxxxxxxxxxxxxxxxxxxxxx??????xxxxxxxxxxxxxxx");
+    FindFunc<HookFunc::CViewRender_PerformScreenSpaceEffects>();
 
-    FindFunc<HookFunc::IGameSystem_Add>(
-        "\x48\x89\x5C\x24\x08\x48\x89\x74\x24\x10\x57\x48\x83\xEC\x00\x8B\x00\x00\x00\x00\x00\x48\x8B\xF9\x8B\x00\x00"
-        "\x00\x00\x00\x8B\xDA\xBE\x04\x00\x00\x00\x44\x8D\x42\x01\x44\x3B\xC0\x0F\x8E\x00\x00\x00\x00",
-        "xxxxxxxxxxxxxx?x?????xxxx?????xxxxxxxxxxxxxxxx????");
+    FindFunc<HookFunc::IGameSystem_Add>();
 
-    FindFunc<HookFunc::vgui_AnimationController_StartAnimationSequence>(
-        "\x44\x88\x4C\x24\x20\x53\x41\x54\x41\x55\x41\x56\x48\x83\xEC\x58\x80\xB9\x00\x00\x00\x00\x00\x49\x8B\xD8\x4C"
-        "\x8B\xEA\x4C\x8B\xF1\x74\x00\xE8\x00\x00\x00\x00\x4C\x8B\xC3",
-        "xxxxxxxxxxxxxxxxxx??xxxxxxxxxxxxx?x????xxx");
-    FindFunc<HookFunc::vgui_Panel_FindChildByName>(
-        "\x48\x8B\xC4\x53\x48\x81\xEC\xA0\x00\x00\x00\x48\x89\x70\xF0\x33\xF6\x48\x89\x78\xE8\x4C\x89\x60\xE0\x4C\x8B"
-        "\xE1\x4C\x89\x68\xD8\x45\x0F\xB6\xE8",
-        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
-    FindFunc<HookFunc::vgui_ProgressBar_ApplySettings>(
-        "\x48\x89\x5C\x24\x08\x48\x89\x74\x24\x10\x57\x48\x83\xEC\x20\x48\x8B\xF2\x48\x8B\xF9\x48\x8B\xCE\x48\x8D\x15"
-        "\x00\x00\x00\x00\x0F\x57\xD2\xE8\x00\x00\x00\x00",
-        "xxxxxxxxxxxxxxxxxxxxxxxxxxx????xxxx????");
+    FindFunc<HookFunc::vgui_AnimationController_StartAnimationSequence>();
+    FindFunc<HookFunc::vgui_Panel_FindChildByName>();
+    FindFunc<HookFunc::vgui_ProgressBar_ApplySettings>();
 
-    FindFunc<HookFunc::CStorePanel_RequestPricesheet>(
-        "\x40\x57\x48\x83\xEC\x20\xE8\x00\x00\x00\x00\x48\x8B\xC8\x48\x8B\x10\xFF\x52\x58\xB9\x00\x00\x00\x00\xE8\x00"
-        "\x00\x00\x00\x48\x8B\xF8\x48\x85\xC0\x74\x00\x48\x89\x5C\x24\x30\xE8\x00\x00\x00\x00\x48\x8B\xC8\xE8\x00\x00"
-        "\x00\x00\x45\x33\xC0\x48\x8B\xCF\x48\x8B\xD8\x48\x8D\x50\x20\xE8\x00\x00\x00\x00\x48\x00\x00\x00\x00\x00\x00"
-        "\x48\x89\x9F\x00\x00\x00\x00\x48\x8B\x5C\x24\x30\x33\xD2",
-        "xxxxxxx????xxxxxxxxxx??xxx????xxxxxxx?xxxxxx????xxxx????xxxxxxxxxxxxxx????x??????xxx??xxxxxxxxx");
+    FindFunc<HookFunc::CStorePanel_RequestPricesheet>();
 
-    FindFunc<HookFunc::CParticleProperty_OwnerSetDormantTo>(
-        "\x48\x8B\x4E\x10\x40\x0F\xB6\xD5\x48\x8B\x4C\x0B\x20\xE8\x00\x00\x00\x00\x48\x8D\x5B\x28\x48\x83\xEF\x01",
-        "xxxxxxxxxxxxxx????xxxxxxxx");
+    // Where the call to CNewParticleEffect::SetDormant is found from
+    FindFunc<HookFunc::CParticleProperty_OwnerSetDormantTo>();
 
-    FindFunc<HookFunc::C_BaseAnimating_GetSequenceActivity>(
-        "\x48\x89\x5C\x24\x08\x57\x48\x83\xEC\x20\x8B\xDA\x48\x8B\xF9\x83\xFA\xFF\x74", "xxxxxxxxxxxxxxxxxxx");
+    FindFunc<HookFunc::C_BaseAnimating_GetSequenceActivity>();
 
     FindFunc_CNewParticleEffect_SetDormant();
 }
 
 template<HookFunc fn>
-void HookManager::FindFunc(const char* signature, const char* mask, int offset, const char* module)
+void HookManager::FindFunc()
 {
-    static constexpr auto name = EnumValueName<fn>();
-    static const std::string nameStr(name);
-
-    s_RawFunctions[(int)fn] = SignatureScan(module, signature, mask, offset, nameStr.c_str());
+    s_RawFunctions[(int)fn] = FindSignature(HookFuncName<fn>());
 }
 
 void HookManager::IngameStateChanged(bool inGame)

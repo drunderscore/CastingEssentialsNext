@@ -5,6 +5,7 @@
 #include "PluginBase/HookManager.h"
 #include "PluginBase/Interfaces.h"
 #include "PluginBase/Player.h"
+#include "PluginBase/Signatures.h"
 
 #include <client/c_basecombatweapon.h>
 #include <client/c_baseentity.h>
@@ -249,10 +250,8 @@ void WeaponTools::UpdateVMIdleActivity(const CHandle<C_BaseViewModel>& vm, Activ
 
 std::pair<std::byte*, std::byte*> WeaponTools::GetSkinDownsampleVars()
 {
-    static const auto var1 = SignatureScan("client", "\x41\xC1\xFD\x02\x44\x3B\xE8\x44\x0F\x4C\xE8", "xxxxxxxxxxx", 3,
-                                           "Skin downsample (1)");
-    static const auto var2 = SignatureScan("client", "\x41\xC1\xFF\x02\x44\x3B\xF8\x44\x0F\x4C\xF8", "xxxxxxxxxxx", 3,
-                                           "Skin downsample (2)");
+    static const auto var1 = FindSignature("SkinDownsample1");
+    static const auto var2 = FindSignature("SkinDownsample2");
     return std::pair<std::byte*, std::byte*>(var1, var2);
 }
 
